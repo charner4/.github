@@ -1,0 +1,126 @@
+# Reusable Python CI: lint, type-check, tests with network egress blocked.
+# Called from each repo's ci.yml, pinned by full commit SHA of this repo.
+name: python-ci
+
+on:
+  workflow_call:
+    inputs:
+      python-versions:
+        description: JSON list of Python versions.
+        type: string
+        default: '["3.12", "3.13"]'
+      working-directory:
+        type: string
+        default: "."
+      dev-requirements:
+        description: Hash-pinned lockfile with test/lint tools (pip --require-hashes).
+        type: string
+        default: requirements-dev.txt
+      install-self:
+        description: pip install the repo itself (--no-deps) after the lockfile.
+        type: boolean
+        default: false
+      harner-ref:
+        description: harner-lib git ref to install with --no-deps ("" to skip).
+        type: string
+        default: ""
+      ruff-format:
+        type: boolean
+        default: true
+      mypy-paths:
+        description: Paths for mypy ("" to skip).
+        type: string
+        default: ""
+      node-tests:
+        description: Run `node --test` in this directory ("" to skip).
+        type: string
+        default: ""
+    secrets:
+      HARNER_LIB_TOKEN:
+        description: Read-only fine-grained PAT for the private harner-lib repo (contents:read on that repo only).
+        required: false
+
+permissions: {}
+
+jobs:
+  test:
+    name: test (py${{ matrix.python }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ${{ fromJSON(inputs.python-versions) }}
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+
+      - name: Install locked dependencies (hash-checked)
+        env:
+          DEV_REQS: ${{ inputs.dev-requirements }}
+        run: |
+          python -m pip install --disable-pip-version-check --no-deps --require-hashes -r "$DEV_REQS"
+          python -m pip check
+
+      - name: Install harner-lib (pinned ref, no deps)
+        if: inputs.harner-ref != ''
+        env:
+          HARNER_REF: ${{ inputs.harner-ref }}
+          TOKEN: ${{ secrets.HARNER_LIB_TOKEN }}
+        run: |
+          if [ -n "$TOKEN" ]; then
+            # Credential lives only in this step's process env; never written to disk.
+            url="https://x-access-token:${TOKEN}@github.com/charner4/harner-lib@${HARNER_REF}"
+          else
+            url="https://github.com/charner4/harner-lib@${HARNER_REF}"
+          fi
+          python -m pip install --disable-pip-version-check --no-deps "harner @ git+${url}"
+
+      - name: Install this package (no deps)
+        if: inputs.install-self
+        run: python -m pip install --disable-pip-version-check --no-deps -e .
+
+      - name: Ruff lint
+        run: ruff check --output-format=github .
+
+      - name: Ruff format
+        if: inputs.ruff-format
+        run: ruff format --check .
+
+      - name: Mypy
+        if: inputs.mypy-paths != ''
+        env:
+          MYPY_PATHS: ${{ inputs.mypy-paths }}
+        run: mypy $MYPY_PATHS  # word-split on purpose: a list of paths
+
+      - name: Tests with network egress blocked
+        # Free stand-in for an egress firewall on private repos: the test process
+        # runs in its own network namespace with only loopback, so a test (or a
+        # compromised dependency) cannot reach the internet or the metadata service.
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: |
+          sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          unshare --map-root-user --net sh -ec 'ip link set lo up; python -m pytest -q -p no:cacheprovider'
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: inputs.node-tests != ''
+        with:
+          node-version: "24"
+
+      - name: Node tests (no network)
+        if: inputs.node-tests != ''
+        env:
+          NODE_DIR: ${{ inputs.node-tests }}
+        run: |
+          unshare --map-root-user --net sh -ec 'ip link set lo up; cd "$NODE_DIR" && node --test'

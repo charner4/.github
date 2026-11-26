@@ -1,0 +1,17 @@
+name: Feature
+description: Suggest a change
+labels: [enhancement]
+body:
+  - type: textarea
+    id: want
+    attributes:
+      label: What should change, and why?
+    validations:
+      required: true
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Privacy
+      options:
+        - label: This issue contains no personal data, secrets, or sign-in links.
+          required: true
