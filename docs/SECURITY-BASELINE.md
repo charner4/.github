@@ -21,3 +21,10 @@
 3. Settings → Actions → General → Fork pull request workflows: require approval for all outside collaborators.
 4. Account → Settings → Password and authentication: 2FA with a passkey/security key; SSH signing key + Vigilant mode.
 5. Public repos: Settings → Rules → Rulesets: protect `main` (require PR, status checks `test`, `security`, signed commits, block force-push and deletion).
+
+## Private shared library access (harner-lib)
+Consumers fetch the pinned harner-lib commit with a **read-only deploy key** per
+consumer repo (public half on harner-lib → Settings → Deploy keys, private half
+as the consumer's `HARNER_LIB_DEPLOY_KEY` Actions secret). A read-only
+fine-grained PAT in `HARNER_LIB_TOKEN` also works as a fallback. To revoke a
+consumer, delete its deploy key on harner-lib. Rotate keys yearly.

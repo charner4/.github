@@ -36,8 +36,11 @@ on:
         type: string
         default: ""
     secrets:
+      HARNER_LIB_DEPLOY_KEY:
+        description: Private half of a read-only deploy key on charner4/harner-lib (preferred; one key per consumer repo).
+        required: false
       HARNER_LIB_TOKEN:
-        description: Read-only fine-grained PAT for the private harner-lib repo (contents:read on that repo only).
+        description: Fallback - read-only fine-grained PAT for harner-lib (contents:read on that repo only).
         required: false
 
 permissions: {}
@@ -72,19 +75,30 @@ jobs:
           python -m pip install --disable-pip-version-check --no-deps --require-hashes -r "$DEV_REQS"
           python -m pip check
 
-      - name: Install harner-lib (pinned ref, no deps)
+      # harner-lib is private: fetch the pinned commit with a read-only deploy key
+      # (or fallback PAT). checkout removes the key right after the fetch
+      # (persist-credentials: false); the sources are deleted once installed so
+      # lint/tests never see them.
+      - name: Fetch harner-lib (pinned commit)
         if: inputs.harner-ref != ''
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: charner4/harner-lib
+          ref: ${{ inputs.harner-ref }}
+          path: .harner-src
+          ssh-key: ${{ secrets.HARNER_LIB_DEPLOY_KEY }}
+          token: ${{ secrets.HARNER_LIB_TOKEN || github.token }}
+          persist-credentials: false
+
+      - name: Install harner-lib (no deps)
+        if: inputs.harner-ref != ''
+        working-directory: .
         env:
           HARNER_REF: ${{ inputs.harner-ref }}
-          TOKEN: ${{ secrets.HARNER_LIB_TOKEN }}
         run: |
-          if [ -n "$TOKEN" ]; then
-            # Credential lives only in this step's process env; never written to disk.
-            url="https://x-access-token:${TOKEN}@github.com/charner4/harner-lib@${HARNER_REF}"
-          else
-            url="https://github.com/charner4/harner-lib@${HARNER_REF}"
-          fi
-          python -m pip install --disable-pip-version-check --no-deps "harner @ git+${url}"
+          test "$(git -C .harner-src rev-parse HEAD)" = "$HARNER_REF" || { echo "harner-ref must be a full commit SHA"; exit 1; }
+          python -m pip install --disable-pip-version-check --no-deps ./.harner-src
+          rm -rf .harner-src
 
       - name: Install this package (no deps)
         if: inputs.install-self

@@ -48,7 +48,12 @@ def ci_yml(a) -> str:
     if a.no_format:
         with_lines.append("      ruff-format: false")
     with_block = ("    with:\n" + "\n".join(with_lines) + "\n") if with_lines else ""
-    secrets_block = "    secrets:\n      HARNER_LIB_TOKEN: ${{ secrets.HARNER_LIB_TOKEN }}\n" if a.harner_ref else ""
+    secrets_block = (
+        "    secrets:\n      HARNER_LIB_DEPLOY_KEY: ${{ secrets.HARNER_LIB_DEPLOY_KEY }}\n"
+        "      HARNER_LIB_TOKEN: ${{ secrets.HARNER_LIB_TOKEN }}\n"
+        if a.harner_ref
+        else ""
+    )
     sec_with = []
     if a.audit_reqs:
         sec_with.append(f'      audit-requirements: "{a.audit_reqs}"')
