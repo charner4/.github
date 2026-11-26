@@ -115,7 +115,9 @@ jobs:
         if: inputs.mypy-paths != ''
         env:
           MYPY_PATHS: ${{ inputs.mypy-paths }}
-        run: mypy $MYPY_PATHS  # word-split on purpose: a list of paths
+        run: |
+          read -ra paths <<< "$MYPY_PATHS"
+          mypy "${paths[@]}"
 
       - name: Tests with network egress blocked
         # Free stand-in for an egress firewall on private repos: the test process
@@ -137,4 +139,5 @@ jobs:
         env:
           NODE_DIR: ${{ inputs.node-tests }}
         run: |
+          # shellcheck disable=SC2016 # expanded by the inner shell on purpose
           unshare --map-root-user --net sh -ec 'ip link set lo up; cd "$NODE_DIR" && node --test'

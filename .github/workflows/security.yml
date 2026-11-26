@@ -84,7 +84,8 @@ jobs:
           BANDIT_CONFIG: ${{ inputs.bandit-config }}
         run: |
           if [ -n "$BANDIT_CONFIG" ]; then set -- -c "$BANDIT_CONFIG"; else set --; fi
-          bandit -q -r $BANDIT_PATHS -ll "$@"
+          read -ra paths <<< "$BANDIT_PATHS"
+          bandit -q -r "${paths[@]}" -ll "$@"
 
   semgrep:
     runs-on: ubuntu-24.04
@@ -99,7 +100,8 @@ jobs:
         env:
           SEMGREP_CONFIG: ${{ inputs.semgrep-config }}
         run: |
-          args=""
-          for c in $SEMGREP_CONFIG; do args="$args --config $c"; done
+          args=()
+          read -ra configs <<< "$SEMGREP_CONFIG"
+          for c in "${configs[@]}"; do args+=(--config "$c"); done
           docker run --rm -v "$PWD:/src" -w /src -e SEMGREP_SEND_METRICS=off "$SEMGREP_IMAGE" \
-            semgrep scan $args --error --metrics=off --disable-version-check
+            semgrep scan "${args[@]}" --error --metrics=off --disable-version-check
