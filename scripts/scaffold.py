@@ -133,7 +133,9 @@ jobs:
 def scorecard_yml(a) -> str:
     publish = "true" if a.public else "false"
     upload = ""
-    perms_extra = ""
+    perms_extra = (  # private repos: scorecard reads these via the workflow token
+        "      issues: read\n      pull-requests: read\n      checks: read\n"
+    )
     if a.public:
         perms_extra = "      security-events: write # SARIF upload (public repo)\n      id-token: write # sign published results\n"
         upload = """      - uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
